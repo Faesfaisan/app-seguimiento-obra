@@ -8,16 +8,15 @@ from email.mime.base import MIMEBase
 from email import encoders
 
 # --- CONFIGURACIÓN DE LA PÁGINA ---
-st.set_page_config(page_title="App Seguimiento de Obra", layout="centered")
+st.set_page_config(page_title="App Seguimiento de Obra - FAES", layout="centered")
 
 # 1. LOGO DE LA EMPRESA
-# El archivo debe llamarse logo.png en tu GitHub
 try:
     st.image("logo.png", width=250)
 except:
     st.warning("⚠️ No se encontró el archivo logo.png. Súbelo a GitHub para verlo.")
 
-st.title("Seguimiento de Obra")
+st.title("Seguimiento de Obra - Instalaciones FAES")
 st.markdown("---")
 
 # --- CAMPOS DE INFORMACIÓN ---
@@ -73,62 +72,62 @@ if st.button("➕ Registrar Tarea"):
             "Estado": estado_seleccionado
         }
         st.session_state.datos_obra = pd.concat([st.session_state.datos_obra, pd.DataFrame([nuevo_registro])], ignore_index=True)
-        st.success("Tarea registrada en la lista.")
+        st.success("Tarea registrada localmente.")
     else:
         st.error("Por favor, introduce el nombre del trabajador.")
 
 # Mostrar tabla de registros actuales
-st.write("### Vista previa de registros")
+st.write("### Vista previa del informe")
 st.table(st.session_state.datos_obra)
 
 # --- GENERACIÓN DE EXCEL Y ENVÍO ---
 if not st.session_state.datos_obra.empty:
-    # Crear el Excel en memoria
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-        st.session_state.datos_obra.to_excel(writer, index=False, sheet_name='Hoja1')
+        st.session_state.datos_obra.to_excel(writer, index=False, sheet_name='Seguimiento')
     excel_data = output.getvalue()
 
-    # Botón para descargar
     st.download_button(
-        label="📥 Descargar Excel al móvil/PC",
+        label="📥 Descargar Excel al móvil",
         data=excel_data,
-        file_name=f"Informe_Obra_{date.today()}.xlsx",
+        file_name=f"Informe_FAES_{date.today()}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
 
     st.markdown("---")
-    st.subheader("Envío por Correo Electrónico")
+    st.subheader("Enviar informe por correo")
     
-    if st.button("📧 Enviar Excel por Email"):
+    # Destinatario configurado según tu petición
+    destinatario_profesora = "ana@fundacionmasaveu.com"
+
+    if st.button(f"📧 Enviar informe a {destinatario_profesora}"):
         try:
-            # Obtener datos de Secrets de Streamlit
+            # Estos datos se configuran en los 'Secrets' de Streamlit Cloud
             usuario_mail = st.secrets["EMAIL_USER"]
             pass_mail = st.secrets["EMAIL_PASS"]
-            # El mail de la profesora se define aquí
-            mail_profe = "fmo@fundacionmasaveu.com" 
 
-            # Crear el mensaje
             mensaje = MIMEMultipart()
             mensaje['From'] = usuario_mail
-            mensaje['To'] = f"{mail_profe}, {usuario_mail}" # Se envía a ambos
-            mensaje['Subject'] = f"Informe de Obra - {trabajador}"
+            # Se envía a Ana y se pone en copia al remitente (alumno)
+            mensaje['To'] = destinatario_profesora
+            mensaje['Cc'] = usuario_mail 
+            mensaje['Subject'] = f"Seguimiento de Obra - {trabajador} - {date.today()}"
 
-            # Adjuntar el Excel
             adjunto = MIMEBase('application', 'octet-stream')
             adjunto.set_payload(excel_data)
             encoders.encode_base64(adjunto)
             adjunto.add_header('Content-Disposition', f'attachment; filename="Informe_{date.today()}.xlsx"')
             mensaje.attach(adjunto)
 
-            # Conexión al servidor Gmail
-            sesion_smtp = smtplib.SMTP('smtp.gmail.com', 587)
-            sesion_smtp.starttls()
-            sesion_smtp.login(usuario_mail, pass_mail)
-            sesion_smtp.send_message(mensaje)
-            sesion_smtp.quit()
+            # Envío a través de Gmail
+            with smtplib.SMTP('smtp.gmail.com', 587) as server:
+                server.starttls()
+                server.login(usuario_mail, pass_mail)
+                # Enviamos a la lista de todos los destinatarios (To + Cc)
+                tos = [destinatario_profesora, usuario_mail]
+                server.sendmail(usuario_mail, tos, mensaje.as_string())
 
-            st.success("✅ Correo enviado correctamente a la profesora y al alumno.")
+            st.success(f"✅ ¡Éxito! Informe enviado a {destinatario_profesora}")
         except Exception as e:
-            st.error(f"Error al enviar: {e}")
-            st.info("Asegúrate de configurar los 'Secrets' en Streamlit Cloud con EMAIL_USER y EMAIL_PASS.")
+            st.error(f"Error: {e}")
+            st.info("Recuerda configurar los Secrets (EMAIL_USER y EMAIL_PASS) en el panel de Streamlit.")
